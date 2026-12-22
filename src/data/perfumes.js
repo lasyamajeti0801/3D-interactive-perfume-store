@@ -931,7 +931,7 @@ export const PERFUMES = RAW_PERFUMES.map((p, idx) => ({
     { label: '100ml', ml: 100, price: p.price100ml },
   ],
   // Extensible GLB path: drop custom <slug>.glb into public/models/perfumes/ to override procedural geometry
-  modelPath: `/models/perfumes/${p.slug}.glb`,
+  modelPath: `${import.meta.env.BASE_URL}models/perfumes/${p.slug}.glb`,
   hasCustomGlb: false,
   image: createBottleThumbnail({
     name: p.name,

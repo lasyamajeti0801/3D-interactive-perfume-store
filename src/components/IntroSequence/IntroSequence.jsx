@@ -6,9 +6,10 @@ import { useShowroomStore } from '../../store/showroomStore';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const POSTER_SRC = '/media/clip-1-poster.webp';
-const MP4_SRC = '/media/clip-1.mp4';
-const WEBM_SRC = '/media/clip-1.webm';
+const BASE = import.meta.env.BASE_URL;
+const POSTER_SRC = `${BASE}media/clip-1-poster.webp`;
+const MP4_SRC = `${BASE}media/clip-1.mp4`;
+const WEBM_SRC = `${BASE}media/clip-1.webm`;
 
 const WAKE_SHOWROOM_LEAD_SEC = 1.1;
 const CROSSFADE_LEAD_SEC = 0.82;
