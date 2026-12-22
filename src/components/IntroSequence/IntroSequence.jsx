@@ -1,28 +1,25 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Sparkles } from 'lucide-react';
+import { Play, Sparkles } from 'lucide-react';
 import { useShowroomStore } from '../../store/showroomStore';
-
-gsap.registerPlugin(ScrollTrigger);
 
 const BASE = import.meta.env.BASE_URL;
 const POSTER_SRC = `${BASE}media/clip-1-poster.webp`;
 const MP4_SRC = `${BASE}media/clip-1.mp4`;
 const WEBM_SRC = `${BASE}media/clip-1.webm`;
 
-const WAKE_SHOWROOM_LEAD_SEC = 1.1;
+const WAKE_SHOWROOM_LEAD_SEC = 1.25;
 const CROSSFADE_LEAD_SEC = 0.82;
 const CROSSFADE_DURATION_SEC = 0.92;
 
 /**
- * Scroll-Triggered Cinematic Intro (Clip 1 Only).
+ * Autoplay Cinematic Intro (Clip 1 Only).
  * - Preloads ONLY the opening poster & Clip 1 video metadata/initial frames while the branded
- *   LoadingScreen is shown, preventing heavy 3D bundle parsing from delaying first paint.
- * - Waits paused cleanly on Frame 0 until the user scrolls into the intro trigger.
- * - Triggers native GPU-accelerated playback ONCE via GSAP ScrollTrigger (`once: true`),
- *   never scrubbing `currentTime` frame-by-frame so playback remains stutter-free.
+ *   LoadingScreen is shown, preventing heavy 3D bundle parsing from delaying playback.
+ * - Automatically plays immediately once buffered (muted + playsInline, no scrolling or clicks required).
+ * - Never seeks/scrubs `currentTime` during playback, ensuring smooth native frame delivery.
  * - Automatically transitions seamlessly into the lazy-loaded 3D showroom once finished.
+ * - Displays a graceful Play button fallback only if browser policy blocks muted autoplay.
  */
 export function IntroSequence() {
   const phase = useShowroomStore((s) => s.phase);
@@ -31,14 +28,13 @@ export function IntroSequence() {
   const setIntroTransitioning = useShowroomStore((s) => s.setIntroTransitioning);
   const completeIntro = useShowroomStore((s) => s.completeIntro);
 
-  const containerRef = useRef(null);
+  const rootRef = useRef(null);
   const stageRef = useRef(null);
   const videoRef = useRef(null);
   const brandRef = useRef(null);
-  const scrollCueRef = useRef(null);
   const progressBarRef = useRef(null);
 
-  const hasTriggeredPlayRef = useRef(false);
+  const hasStartedPlayRef = useRef(false);
   const hasWokenShowroomRef = useRef(false);
   const hasTransitionedRef = useRef(false);
   const hasCompletedRef = useRef(false);
@@ -89,25 +85,24 @@ export function IntroSequence() {
   useEffect(() => {
     if (phase !== 'intro') return;
 
-    hasTriggeredPlayRef.current = false;
+    hasStartedPlayRef.current = false;
     hasWokenShowroomRef.current = false;
     hasTransitionedRef.current = false;
     hasCompletedRef.current = false;
     setNeedsTapFallback(false);
     setIsIntroPlaying(false);
 
-    window.scrollTo(0, 0);
-
-    const container = containerRef.current;
     const stage = stageRef.current;
     const video = videoRef.current;
-    if (!container || !stage || !video) return;
+    if (!stage || !video) return;
 
     video.loop = false;
     video.muted = true;
     video.playsInline = true;
     video.playbackRate = 1;
-    video.pause();
+    if (video.currentTime > 0.05) {
+      video.currentTime = 0;
+    }
 
     let rafId = null;
     let vfcId = null;
@@ -115,28 +110,6 @@ export function IntroSequence() {
     let disposed = false;
     let posterReady = false;
     let markedReady = false;
-
-    const markIntroReady = () => {
-      if (disposed || markedReady) return;
-      markedReady = true;
-      setIntroAssetsReady(true);
-    };
-
-    // Preload and decode the opening frame poster so Frame 0 displays with zero flicker
-    const posterImg = new Image();
-    posterImg.src = POSTER_SRC;
-    const onPosterDone = () => {
-      posterReady = true;
-      if (video.readyState >= 3) {
-        markIntroReady();
-      }
-    };
-    if (typeof posterImg.decode === 'function') {
-      posterImg.decode().then(onPosterDone).catch(onPosterDone);
-    } else {
-      posterImg.onload = onPosterDone;
-      posterImg.onerror = onPosterDone;
-    }
 
     const ctx = gsap.context(() => {
       gsap.set(stage, {
@@ -148,13 +121,10 @@ export function IntroSequence() {
       if (brandRef.current) {
         gsap.set(brandRef.current, { opacity: 1 });
       }
-      if (scrollCueRef.current) {
-        gsap.set(scrollCueRef.current, { opacity: 1 });
-      }
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = 'scaleX(0)';
       }
-    }, containerRef);
+    }, rootRef);
 
     const updateProgressAndTransition = () => {
       if (disposed || hasCompletedRef.current) return;
@@ -168,16 +138,16 @@ export function IntroSequence() {
 
         const remaining = duration - video.currentTime;
 
-        // Wake the 3D showroom & start its entrance glide just before the dissolve
+        // Wake and mount the 3D showroom right before the cross-dissolve
         if (
-          remaining <= Math.min(WAKE_SHOWROOM_LEAD_SEC, duration * 0.4) &&
+          remaining <= Math.min(WAKE_SHOWROOM_LEAD_SEC, duration * 0.42) &&
           !hasWokenShowroomRef.current
         ) {
           hasWokenShowroomRef.current = true;
           setIntroTransitioning(true);
         }
 
-        // Start cross-dissolving smoothly while the video continues gliding forward
+        // Start cross-dissolving smoothly while the video glides forward
         if (
           remaining <= Math.min(CROSSFADE_LEAD_SEC, duration * 0.28) &&
           !hasTransitionedRef.current
@@ -207,54 +177,57 @@ export function IntroSequence() {
       }
     };
 
-    const startPlaybackOnce = async () => {
-      if (disposed || hasTriggeredPlayRef.current) return;
-      hasTriggeredPlayRef.current = true;
-      markIntroReady();
+    const startAutoplayOnce = async () => {
+      if (disposed || hasStartedPlayRef.current) return;
+      hasStartedPlayRef.current = true;
       setIsIntroPlaying(true);
 
-      // Lock further document scrolling once triggered so the pinned viewport remains rock-steady
-      document.documentElement.style.overflowY = 'hidden';
-      document.body.style.overflowY = 'hidden';
-
-      if (scrollCueRef.current) {
-        gsap.to(scrollCueRef.current, {
-          opacity: 0,
-          duration: 0.35,
-          ease: 'power2.out',
-        });
-      }
-
-      const beginPlay = async () => {
-        if (disposed) return;
-        try {
-          await video.play();
-          if (!disposed) {
-            setNeedsTapFallback(false);
-            scheduleFrameObserver();
-          }
-        } catch {
-          if (!disposed) {
-            setNeedsTapFallback(true);
-          }
+      try {
+        await video.play();
+        if (!disposed) {
+          setNeedsTapFallback(false);
+          scheduleFrameObserver();
         }
-      };
-
-      if (video.readyState >= 2) {
-        beginPlay();
-      } else {
-        const onReadyToPlay = () => {
-          video.removeEventListener('canplay', onReadyToPlay);
-          beginPlay();
-        };
-        video.addEventListener('canplay', onReadyToPlay);
+      } catch {
+        if (!disposed) {
+          setIsIntroPlaying(false);
+          setNeedsTapFallback(true);
+        }
       }
     };
 
+    const markIntroReadyAndPlay = () => {
+      if (disposed || markedReady) return;
+      markedReady = true;
+      setIntroAssetsReady(true);
+      startAutoplayOnce();
+    };
+
+    // Preload and decode the opening frame poster so Frame 0 displays with zero black frames
+    const posterImg = new Image();
+    posterImg.src = POSTER_SRC;
+    const onPosterDone = () => {
+      posterReady = true;
+      if (video.readyState >= 3) {
+        markIntroReadyAndPlay();
+      }
+    };
+    if (typeof posterImg.decode === 'function') {
+      posterImg.decode().then(onPosterDone).catch(onPosterDone);
+    } else {
+      posterImg.onload = onPosterDone;
+      posterImg.onerror = onPosterDone;
+    }
+
     const onCanPlay = () => {
       if (posterReady || video.readyState >= 3) {
-        markIntroReady();
+        markIntroReadyAndPlay();
       }
+    };
+    const onPlaying = () => {
+      setNeedsTapFallback(false);
+      setIsIntroPlaying(true);
+      scheduleFrameObserver();
     };
     const onTimeUpdate = () => updateProgressAndTransition();
     const onEnded = () => {
@@ -266,7 +239,7 @@ export function IntroSequence() {
       }
     };
     const onError = () => {
-      markIntroReady();
+      setIntroAssetsReady(true);
       if (!hasTransitionedRef.current) {
         triggerSeamlessTransition();
       }
@@ -274,38 +247,27 @@ export function IntroSequence() {
 
     video.addEventListener('canplay', onCanPlay);
     video.addEventListener('canplaythrough', onCanPlay);
+    video.addEventListener('playing', onPlaying);
     video.addEventListener('timeupdate', onTimeUpdate);
     video.addEventListener('ended', onEnded);
     video.addEventListener('error', onError);
 
-    // Ensure branded LoadingScreen reveals Frame 0 promptly once buffered (with a 1.8s network cap)
+    // Reveal and start autoplay promptly once buffered (with a network fallback cap)
     const mountedAt = performance.now();
     const checkInitialReadiness = () => {
       if (disposed || markedReady) return;
       const elapsed = performance.now() - mountedAt;
       if (
-        (posterReady && video.readyState >= 3 && elapsed >= 380) ||
-        (video.readyState >= 2 && elapsed >= 1400) ||
-        elapsed >= 2200
+        (posterReady && video.readyState >= 3 && elapsed >= 320) ||
+        (video.readyState >= 2 && elapsed >= 1200) ||
+        elapsed >= 2000
       ) {
-        markIntroReady();
+        markIntroReadyAndPlay();
       } else {
-        readinessTimer = window.setTimeout(checkInitialReadiness, 60);
+        readinessTimer = window.setTimeout(checkInitialReadiness, 50);
       }
     };
     checkInitialReadiness();
-
-    // Single lightweight ScrollTrigger: fires ONCE when the user scrolls into the intro section
-    const stCtx = gsap.context(() => {
-      ScrollTrigger.create({
-        trigger: container,
-        start: 'top -8px',
-        once: true,
-        onEnter: () => {
-          startPlaybackOnce();
-        },
-      });
-    }, containerRef);
 
     return () => {
       disposed = true;
@@ -316,11 +278,11 @@ export function IntroSequence() {
       }
       video.removeEventListener('canplay', onCanPlay);
       video.removeEventListener('canplaythrough', onCanPlay);
+      video.removeEventListener('playing', onPlaying);
       video.removeEventListener('timeupdate', onTimeUpdate);
       video.removeEventListener('ended', onEnded);
       video.removeEventListener('error', onError);
       video.pause();
-      stCtx.revert();
       ctx.revert();
     };
   }, [
@@ -331,14 +293,11 @@ export function IntroSequence() {
     triggerSeamlessTransition,
   ]);
 
-  const handleScrollCueClick = () => {
-    window.scrollTo({ top: 36, behavior: 'smooth' });
-  };
-
   const handleManualStart = () => {
     const video = videoRef.current;
     if (!video) return;
     setNeedsTapFallback(false);
+    setIsIntroPlaying(true);
     video.play().catch(() => {
       triggerSeamlessTransition();
     });
@@ -347,7 +306,10 @@ export function IntroSequence() {
   if (phase !== 'intro') return null;
 
   return (
-    <div ref={containerRef} className="relative z-40 w-full h-[145vh] select-none">
+    <div
+      ref={rootRef}
+      className="fixed inset-0 z-40 w-full h-screen overflow-hidden pointer-events-none select-none"
+    >
       <div
         ref={stageRef}
         style={{
@@ -356,11 +318,12 @@ export function IntroSequence() {
           backfaceVisibility: 'hidden',
           contain: 'layout style paint',
         }}
-        className="fixed inset-0 w-full h-screen overflow-hidden bg-[#1A130D]"
+        className="relative w-full h-full bg-[#1A130D]"
       >
         <video
           ref={videoRef}
           poster={POSTER_SRC}
+          autoPlay
           muted
           playsInline
           preload="auto"
@@ -391,26 +354,6 @@ export function IntroSequence() {
           </div>
         </div>
 
-        {/* Bottom Scroll Cue (disappears smoothly once scroll triggers playback) */}
-        <div
-          ref={scrollCueRef}
-          className="pointer-events-auto absolute bottom-10 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 text-center"
-        >
-          <button
-            type="button"
-            onClick={handleScrollCueClick}
-            className="flex flex-col items-center gap-2 cursor-pointer focus:outline-none"
-            aria-label="Scroll down to enter Velora boutique"
-          >
-            <span className="text-[11px] uppercase tracking-[0.28em] text-[#FFFDF9]/95 font-medium drop-shadow">
-              Scroll Down to Enter Boutique
-            </span>
-            <div className="w-6 h-10 rounded-full border border-[#DFBE7E]/75 flex items-start justify-center p-1.5 bg-[#1A130D]/35 backdrop-blur-sm">
-              <div className="w-1 h-2.5 rounded-full bg-[#DFBE7E] animate-bounce" />
-            </div>
-          </button>
-        </div>
-
         {/* GPU-Composited Champagne-Gold Playback Progress Hairline */}
         <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[3px] bg-[#FFFDF9]/15 z-20">
           <div
@@ -424,15 +367,16 @@ export function IntroSequence() {
           />
         </div>
 
-        {/* Rare fallback button only if browser environment blocks playback */}
+        {/* Graceful Play fallback only if browser strictly blocks muted autoplay */}
         {needsTapFallback && (
-          <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center bg-[#1A130D]/40 backdrop-blur-sm">
+          <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center bg-[#1A130D]/45 backdrop-blur-sm">
             <button
               type="button"
               onClick={handleManualStart}
-              className="glass-dark-luxury px-7 py-3.5 rounded-full text-xs font-semibold uppercase tracking-[0.24em] text-[#FFFDF9] border border-[#DFBE7E]/60 hover:border-[#DFBE7E] transition"
+              className="glass-dark-luxury px-7 py-3.5 rounded-full text-xs font-semibold uppercase tracking-[0.24em] text-[#FFFDF9] border border-[#DFBE7E]/65 hover:border-[#DFBE7E] hover:scale-105 transition flex items-center gap-2.5 shadow-luxury"
             >
-              Enter Maison Velora
+              <Play className="w-4 h-4 text-[#DFBE7E] fill-[#DFBE7E]" />
+              <span>Play Boutique Entrance</span>
             </button>
           </div>
         )}

@@ -56,21 +56,14 @@ function ShowroomExperience({ initialMode = 'home' }) {
     initialMode !== 'home'
   );
 
-  // Allow scroll trigger during intro so scrolling initiates Clip 1 once;
-  // lock document scrolling once inside the 3D showroom.
+  // Lock document scrolling across the entire experience (no scroll-dependent intro)
   useEffect(() => {
     const html = document.documentElement;
     const body = document.body;
 
-    if (phase === 'intro') {
-      window.scrollTo(0, 0);
-      html.style.overflowY = 'auto';
-      body.style.overflowY = 'auto';
-    } else {
-      window.scrollTo(0, 0);
-      html.style.overflowY = 'hidden';
-      body.style.overflowY = 'hidden';
-    }
+    window.scrollTo(0, 0);
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
   }, [phase]);
 
   // Support deep links like /showroom, /product/royal-oud, or /cart
@@ -151,11 +144,7 @@ function ShowroomExperience({ initialMode = 'home' }) {
     (phase === 'showroom' && !showroomReady);
 
   return (
-    <main
-      className={`relative w-full bg-[#1A130D] ${
-        phase === 'intro' ? 'min-h-screen' : 'h-screen overflow-hidden'
-      }`}
-    >
+    <main className="relative w-full h-screen overflow-hidden bg-[#1A130D]">
       {/* Branded Velvet & Champagne-Gold Loading Veil while opening assets buffer */}
       <LoadingScreen
         visible={showLoader}
