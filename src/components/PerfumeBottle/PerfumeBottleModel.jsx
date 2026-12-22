@@ -26,12 +26,17 @@ function CustomGlbBottle({ url, scale = 1 }) {
   return <primitive object={cloned} scale={scale} />;
 }
 
+const bottleGeometryCache = new Map();
+
 /**
- * Generates custom lathe / extruded Three.js geometries per bottle silhouette
- * so each of the 30 perfumes has a genuinely distinct 3D form.
+ * Generates and caches shared lathe / extruded Three.js geometries per bottle silhouette
+ * so all 44 showroom bottles reuse geometry buffers with zero duplicate allocation.
  */
 function useBottleGeometries(bodyShape) {
   return useMemo(() => {
+    if (bottleGeometryCache.has(bodyShape)) {
+      return bottleGeometryCache.get(bodyShape);
+    }
     let bodyGeo;
     let liquidGeo;
     let labelZ = 0.088;
@@ -314,7 +319,7 @@ function useBottleGeometries(bodyShape) {
       }
     }
 
-    return {
+    const result = {
       bodyGeo,
       liquidGeo,
       labelZ,
@@ -323,6 +328,8 @@ function useBottleGeometries(bodyShape) {
       labelHeight,
       neckY,
     };
+    bottleGeometryCache.set(bodyShape, result);
+    return result;
   }, [bodyShape]);
 }
 
@@ -513,14 +520,24 @@ function ProceduralPerfumeBottle({ perfume, highDetail = false }) {
 
       {/* Inner colored perfume liquid core */}
       <mesh geometry={liquidGeo} renderOrder={1}>
-        <meshPhysicalMaterial
-          color={design.liquidColor}
-          roughness={0.14}
-          metalness={0.05}
-          transparent
-          opacity={0.86}
-          clearcoat={0.7}
-        />
+        {highDetail ? (
+          <meshPhysicalMaterial
+            color={design.liquidColor}
+            roughness={0.14}
+            metalness={0.05}
+            transparent
+            opacity={0.86}
+            clearcoat={0.7}
+          />
+        ) : (
+          <meshStandardMaterial
+            color={design.liquidColor}
+            roughness={0.16}
+            metalness={0.1}
+            transparent
+            opacity={0.86}
+          />
+        )}
       </mesh>
 
       {/* Internal gold atomizer dip tube */}
@@ -530,7 +547,7 @@ function ProceduralPerfumeBottle({ perfume, highDetail = false }) {
       </mesh>
 
       {/* Outer translucent sculpted glass bottle */}
-      <mesh geometry={bodyGeo} castShadow renderOrder={2}>
+      <mesh geometry={bodyGeo} castShadow={highDetail} renderOrder={2}>
         {highDetail ? (
           <meshPhysicalMaterial
             color={design.glassTint}
@@ -545,14 +562,12 @@ function ProceduralPerfumeBottle({ perfume, highDetail = false }) {
             clearcoatRoughness={0.05}
           />
         ) : (
-          <meshPhysicalMaterial
+          <meshStandardMaterial
             color={design.glassTint}
-            roughness={0.08}
-            metalness={0.08}
+            roughness={0.09}
+            metalness={0.18}
             transparent
-            opacity={0.44}
-            clearcoat={1}
-            clearcoatRoughness={0.08}
+            opacity={0.48}
           />
         )}
       </mesh>

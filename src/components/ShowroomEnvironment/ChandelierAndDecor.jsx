@@ -73,19 +73,20 @@ export function CrystalChandelier({ position = [0, 5.4, -0.2] }) {
         color="#FFE3B3"
       />
 
-      {/* Hanging crystal prisms */}
+      {/* Hanging crystal prisms (zero-pass reflective crystal material for 60fps showroom) */}
       {crystals.map((c) => (
         <mesh key={c.key} position={[c.x, c.y, c.z]}>
           <octahedronGeometry args={[0.048, 0]} />
           <meshPhysicalMaterial
             color="#FFFDF8"
             emissive="#FFE7BA"
-            emissiveIntensity={0.35}
+            emissiveIntensity={0.4}
             roughness={0.05}
-            metalness={0.15}
-            transmission={0.65}
-            thickness={0.2}
-            ior={1.65}
+            metalness={0.28}
+            transparent
+            opacity={0.78}
+            clearcoat={1}
+            clearcoatRoughness={0.04}
           />
         </mesh>
       ))}

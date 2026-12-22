@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { Environment } from '@react-three/drei';
+import { Environment, Lightformer } from '@react-three/drei';
 import { ShowroomEnvironment } from '../ShowroomEnvironment/ShowroomEnvironment';
 import { PerfumeShelves } from '../PerfumeShelf/PerfumeShelf';
 import { ShowroomPerfumeBottle } from '../PerfumeBottle/ShowroomPerfumeBottle';
@@ -37,10 +37,41 @@ function ShowroomSceneContent({ isLowPerf, onWarmedUp }) {
       <color attach="background" args={['#EFE3D0']} />
       <fog attach="fog" args={['#F2E6D4', 18, 36]} />
 
-      {/* Warm studio reflection environment for crystal glass & champagne gold (non-blocking) */}
-      <Suspense fallback={null}>
-        <Environment preset="apartment" environmentIntensity={0.62} />
-      </Suspense>
+      {/* Instant zero-network warm studio reflection environment for crystal glass & champagne gold */}
+      <Environment resolution={64} frames={1} environmentIntensity={0.65}>
+        <color attach="background" args={['#F4E6D0']} />
+        <Lightformer
+          form="rect"
+          intensity={2.2}
+          color="#FFF3DC"
+          position={[0, 6, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          scale={[14, 18, 1]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={1.6}
+          color="#FFE3B3"
+          position={[-7, 2.5, 0]}
+          rotation={[0, Math.PI / 2, 0]}
+          scale={[16, 4, 1]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={1.6}
+          color="#FFE3B3"
+          position={[7, 2.5, 0]}
+          rotation={[0, -Math.PI / 2, 0]}
+          scale={[16, 4, 1]}
+        />
+        <Lightformer
+          form="ring"
+          intensity={1.8}
+          color="#FFF6E3"
+          position={[0, 2.5, -9]}
+          scale={[5, 5, 1]}
+        />
+      </Environment>
 
       <PlayerControls />
       <ShowroomEnvironment isLowPerf={isLowPerf} />

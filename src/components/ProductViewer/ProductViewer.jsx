@@ -1,6 +1,6 @@
 import React, { Suspense, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { ContactShadows, Environment, OrbitControls } from '@react-three/drei';
+import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import { RotateCcw, Pause, Play, Move3d } from 'lucide-react';
 import { PerfumeBottleModel } from '../PerfumeBottle/PerfumeBottleModel';
 
@@ -11,7 +11,33 @@ function StudioStage({ perfume, controlsRef, autoRotate }) {
   return (
     <>
       <color attach="background" args={['#F5EDE0']} />
-      <Environment preset="apartment" environmentIntensity={0.85} />
+      <Environment resolution={64} frames={1} environmentIntensity={0.85}>
+        <color attach="background" args={['#F7EFE2']} />
+        <Lightformer
+          form="rect"
+          intensity={2.6}
+          color="#FFF5E1"
+          position={[0, 4, 2]}
+          rotation={[Math.PI / 3, 0, 0]}
+          scale={[6, 6, 1]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={1.8}
+          color="#FFE5BA"
+          position={[-3, 1.5, 1]}
+          rotation={[0, Math.PI / 2, 0]}
+          scale={[4, 4, 1]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={1.8}
+          color="#FFFDF8"
+          position={[3, 1.5, -1]}
+          rotation={[0, -Math.PI / 2, 0]}
+          scale={[4, 4, 1]}
+        />
+      </Environment>
 
       <ambientLight intensity={0.75} color="#FFF7EA" />
       <spotLight

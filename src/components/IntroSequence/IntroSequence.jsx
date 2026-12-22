@@ -17,14 +17,17 @@ const CROSSFADE_DURATION_SEC = 0.92;
 
 /**
  * Scroll-Triggered Cinematic Intro (Clip 1 Only).
- * - Preloads video metadata + first-frame WebP poster (zero black frames, zero layout shift).
+ * - Preloads ONLY the opening poster & Clip 1 video metadata/initial frames while the branded
+ *   LoadingScreen is shown, preventing heavy 3D bundle parsing from delaying first paint.
  * - Waits paused cleanly on Frame 0 until the user scrolls into the intro trigger.
  * - Triggers native GPU-accelerated playback ONCE via GSAP ScrollTrigger (`once: true`),
  *   never scrubbing `currentTime` frame-by-frame so playback remains stutter-free.
- * - Automatically transitions seamlessly into the pre-warmed 3D showroom once finished.
+ * - Automatically transitions seamlessly into the lazy-loaded 3D showroom once finished.
  */
 export function IntroSequence() {
   const phase = useShowroomStore((s) => s.phase);
+  const setIntroAssetsReady = useShowroomStore((s) => s.setIntroAssetsReady);
+  const setIsIntroPlaying = useShowroomStore((s) => s.setIsIntroPlaying);
   const setIntroTransitioning = useShowroomStore((s) => s.setIntroTransitioning);
   const completeIntro = useShowroomStore((s) => s.completeIntro);
 
@@ -45,6 +48,7 @@ export function IntroSequence() {
   const triggerSeamlessTransition = useCallback(() => {
     if (hasTransitionedRef.current || hasCompletedRef.current) return;
     hasTransitionedRef.current = true;
+    setIsIntroPlaying(false);
 
     if (!hasWokenShowroomRef.current) {
       hasWokenShowroomRef.current = true;
@@ -80,7 +84,7 @@ export function IntroSequence() {
         }
       },
     });
-  }, [completeIntro, setIntroTransitioning]);
+  }, [completeIntro, setIntroTransitioning, setIsIntroPlaying]);
 
   useEffect(() => {
     if (phase !== 'intro') return;
@@ -90,6 +94,7 @@ export function IntroSequence() {
     hasTransitionedRef.current = false;
     hasCompletedRef.current = false;
     setNeedsTapFallback(false);
+    setIsIntroPlaying(false);
 
     window.scrollTo(0, 0);
 
@@ -106,7 +111,32 @@ export function IntroSequence() {
 
     let rafId = null;
     let vfcId = null;
+    let readinessTimer = null;
     let disposed = false;
+    let posterReady = false;
+    let markedReady = false;
+
+    const markIntroReady = () => {
+      if (disposed || markedReady) return;
+      markedReady = true;
+      setIntroAssetsReady(true);
+    };
+
+    // Preload and decode the opening frame poster so Frame 0 displays with zero flicker
+    const posterImg = new Image();
+    posterImg.src = POSTER_SRC;
+    const onPosterDone = () => {
+      posterReady = true;
+      if (video.readyState >= 3) {
+        markIntroReady();
+      }
+    };
+    if (typeof posterImg.decode === 'function') {
+      posterImg.decode().then(onPosterDone).catch(onPosterDone);
+    } else {
+      posterImg.onload = onPosterDone;
+      posterImg.onerror = onPosterDone;
+    }
 
     const ctx = gsap.context(() => {
       gsap.set(stage, {
@@ -180,6 +210,8 @@ export function IntroSequence() {
     const startPlaybackOnce = async () => {
       if (disposed || hasTriggeredPlayRef.current) return;
       hasTriggeredPlayRef.current = true;
+      markIntroReady();
+      setIsIntroPlaying(true);
 
       // Lock further document scrolling once triggered so the pinned viewport remains rock-steady
       document.documentElement.style.overflowY = 'hidden';
@@ -219,6 +251,11 @@ export function IntroSequence() {
       }
     };
 
+    const onCanPlay = () => {
+      if (posterReady || video.readyState >= 3) {
+        markIntroReady();
+      }
+    };
     const onTimeUpdate = () => updateProgressAndTransition();
     const onEnded = () => {
       if (progressBarRef.current) {
@@ -229,14 +266,34 @@ export function IntroSequence() {
       }
     };
     const onError = () => {
+      markIntroReady();
       if (!hasTransitionedRef.current) {
         triggerSeamlessTransition();
       }
     };
 
+    video.addEventListener('canplay', onCanPlay);
+    video.addEventListener('canplaythrough', onCanPlay);
     video.addEventListener('timeupdate', onTimeUpdate);
     video.addEventListener('ended', onEnded);
     video.addEventListener('error', onError);
+
+    // Ensure branded LoadingScreen reveals Frame 0 promptly once buffered (with a 1.8s network cap)
+    const mountedAt = performance.now();
+    const checkInitialReadiness = () => {
+      if (disposed || markedReady) return;
+      const elapsed = performance.now() - mountedAt;
+      if (
+        (posterReady && video.readyState >= 3 && elapsed >= 380) ||
+        (video.readyState >= 2 && elapsed >= 1400) ||
+        elapsed >= 2200
+      ) {
+        markIntroReady();
+      } else {
+        readinessTimer = window.setTimeout(checkInitialReadiness, 60);
+      }
+    };
+    checkInitialReadiness();
 
     // Single lightweight ScrollTrigger: fires ONCE when the user scrolls into the intro section
     const stCtx = gsap.context(() => {
@@ -252,10 +309,13 @@ export function IntroSequence() {
 
     return () => {
       disposed = true;
+      if (readinessTimer) window.clearTimeout(readinessTimer);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (vfcId !== null && typeof video.cancelVideoFrameCallback === 'function') {
         video.cancelVideoFrameCallback(vfcId);
       }
+      video.removeEventListener('canplay', onCanPlay);
+      video.removeEventListener('canplaythrough', onCanPlay);
       video.removeEventListener('timeupdate', onTimeUpdate);
       video.removeEventListener('ended', onEnded);
       video.removeEventListener('error', onError);
@@ -263,7 +323,13 @@ export function IntroSequence() {
       stCtx.revert();
       ctx.revert();
     };
-  }, [phase, setIntroTransitioning, triggerSeamlessTransition]);
+  }, [
+    phase,
+    setIntroAssetsReady,
+    setIntroTransitioning,
+    setIsIntroPlaying,
+    triggerSeamlessTransition,
+  ]);
 
   const handleScrollCueClick = () => {
     window.scrollTo({ top: 36, behavior: 'smooth' });

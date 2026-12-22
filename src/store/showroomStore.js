@@ -17,6 +17,8 @@ export const DEFAULT_PLAYER_POSE = {
 export const useShowroomStore = create((set, get) => ({
   // Phase: 'intro' | 'showroom'
   phase: 'intro',
+  introAssetsReady: false,
+  isIntroPlaying: false,
   introTransitioning: false,
   showroomReady: false,
 
@@ -42,12 +44,16 @@ export const useShowroomStore = create((set, get) => ({
   teleportTarget: null,
 
   setPhase: (phase) => set({ phase }),
+  setIntroAssetsReady: (introAssetsReady) => set({ introAssetsReady }),
+  setIsIntroPlaying: (isIntroPlaying) => set({ isIntroPlaying }),
   setIntroTransitioning: (introTransitioning) => set({ introTransitioning }),
   setShowroomReady: (showroomReady) => set({ showroomReady }),
 
   skipIntro: () =>
     set({
       phase: 'showroom',
+      introAssetsReady: true,
+      isIntroPlaying: false,
       introTransitioning: false,
       playerPose: { ...DEFAULT_PLAYER_POSE },
     }),
@@ -55,6 +61,8 @@ export const useShowroomStore = create((set, get) => ({
   completeIntro: () =>
     set({
       phase: 'showroom',
+      introAssetsReady: true,
+      isIntroPlaying: false,
       introTransitioning: false,
       playerPose: { ...DEFAULT_PLAYER_POSE },
     }),
@@ -62,6 +70,7 @@ export const useShowroomStore = create((set, get) => ({
   replayIntro: () =>
     set({
       phase: 'intro',
+      isIntroPlaying: false,
       introTransitioning: false,
       selectedPerfumeId: null,
       isCatalogOpen: false,

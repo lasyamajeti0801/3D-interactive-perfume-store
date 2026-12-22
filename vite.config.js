@@ -11,6 +11,18 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 1500,
+    modulePreload: {
+      resolveDependencies: (_filename, deps) =>
+        deps.filter(
+          (dep) =>
+            !dep.includes('three-') &&
+            !dep.includes('ShowroomCanvas') &&
+            !dep.includes('PerfumeBottleModel') &&
+            !dep.includes('CatalogModal') &&
+            !dep.includes('ProductDetails') &&
+            !dep.includes('ShoppingCart')
+        ),
+    },
     rollupOptions: {
       output: {
         manualChunks: {
