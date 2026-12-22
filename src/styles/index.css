@@ -1,0 +1,82 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.font-display {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+/* Custom subtle luxury scrollbar for sidebars and cart */
+.luxury-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.luxury-scroll::-webkit-scrollbar-track {
+  background: rgba(242, 232, 216, 0.4);
+}
+.luxury-scroll::-webkit-scrollbar-thumb {
+  background: rgba(201, 162, 86, 0.55);
+  border-radius: 9999px;
+}
+.luxury-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(176, 135, 56, 0.8);
+}
+
+/* Champagne gold shimmer border */
+.glass-luxury {
+  background: linear-gradient(135deg, rgba(255, 253, 249, 0.88), rgba(242, 232, 216, 0.78));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(201, 162, 86, 0.42);
+}
+
+.glass-dark-luxury {
+  background: linear-gradient(135deg, rgba(26, 19, 13, 0.82), rgba(46, 34, 23, 0.75));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(223, 190, 126, 0.35);
+}
+
+@keyframes goldPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(201, 162, 86, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 24px 4px rgba(201, 162, 86, 0.45);
+  }
+}
+
+.animate-gold-pulse {
+  animation: goldPulse 2.6s ease-in-out infinite;
+}
+
+@keyframes hudEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-hud-enter {
+  animation: hudEnter 0.65s ease-out both;
+}
